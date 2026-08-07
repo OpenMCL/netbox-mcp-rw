@@ -241,14 +241,14 @@ class NetBoxRestClient(NetBoxClientBase):
     def delete(self, endpoint: str, id: int) -> bool:
         """
         Delete an object from NetBox via the REST API.
-        
+
         Args:
             endpoint: The API endpoint (e.g., 'dcim/sites', 'ipam/prefixes')
             id: ID of the object to delete
-            
+
         Returns:
             True if deletion was successful, False otherwise
-            
+
         Raises:
             requests.HTTPError: If the request fails
         """
@@ -256,7 +256,45 @@ class NetBoxRestClient(NetBoxClientBase):
         response = self.session.delete(url, verify=self.verify_ssl)
         response.raise_for_status()
         return response.status_code == 204
-    
+
+    def upload_image(
+        self,
+        object_type: str,
+        object_id: int,
+        image_data: bytes,
+        filename: str,
+        name: str = "",
+        description: str = "",
+    ) -> Dict[str, Any]:
+        """
+        Attach an image to an object via NetBox's Image Attachment API.
+
+        Args:
+            object_type: NetBox content-type string, e.g. 'dcim.device'
+            object_id: ID of the object the image attaches to
+            image_data: Raw image bytes
+            filename: Filename to store (extension determines format)
+            name: Optional display name for the attachment
+            description: Optional description
+
+        Returns:
+            The created image attachment object as a dict
+
+        Raises:
+            requests.HTTPError: If the request fails
+        """
+        url = f"{self.api_url}/extras/image-attachments/"
+        data = {"object_type": object_type, "object_id": object_id}
+        if name:
+            data["name"] = name
+        if description:
+            data["description"] = description
+        files = {"image": (filename, image_data)}
+        headers = {"Authorization": self.session.headers["Authorization"]}
+        response = requests.post(url, data=data, files=files, headers=headers, verify=self.verify_ssl)
+        response.raise_for_status()
+        return response.json()
+
     def bulk_create(self, endpoint: str, data: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
         Create multiple objects in NetBox via the REST API.

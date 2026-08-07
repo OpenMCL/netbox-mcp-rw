@@ -1,6 +1,19 @@
 from mcp.server.fastmcp import FastMCP
 from netbox_client import NetBoxRestClient
+import base64
 import os
+
+# Mapping of simple object names to NetBox content-type strings, for image attachments
+NETBOX_CONTENT_TYPES = {
+    "devices": "dcim.device",
+    "racks": "dcim.rack",
+    "sites": "dcim.site",
+    "device-types": "dcim.devicetype",
+    "locations": "dcim.location",
+    "interfaces": "dcim.interface",
+    "cables": "dcim.cable",
+    "ip-addresses": "ipam.ipaddress",
+}
 
 # Mapping of simple object names to API endpoints
 NETBOX_OBJECT_TYPES = {
@@ -97,7 +110,8 @@ NETBOX_OBJECT_TYPES = {
     "webhooks": "extras/webhooks",
 }
 
-mcp = FastMCP("NetBox", log_level="DEBUG")
+#mcp = FastMCP("NetBox", log_level="DEBUG")
+mcp = FastMCP("NetBox", log_level="DEBUG", host="0.0.0.0", port=8765)
 netbox = None
 
 @mcp.tool()
@@ -477,6 +491,35 @@ def netbox_bulk_delete_objects(object_type: str, object_ids: list):
     else:
         return {"success": False, "message": f"Failed to delete {object_type} objects"}
 
+@mcp.tool()
+def netbox_upload_image(object_type: str, object_id: int, image_base64: str, filename: str, name: str = "", description: str = ""):
+    """
+    Attach an image (e.g. a photo of a physical device) to a NetBox object.
+
+    Args:
+        object_type: String representing the NetBox object type (e.g. "devices", "racks")
+        object_id: The numeric ID of the object to attach the image to
+        image_base64: The image file contents, base64-encoded
+        filename: Filename to store, e.g. "mcls1-front.jpg" (extension determines format)
+        name: Optional display name for the attachment
+        description: Optional description
+
+    Returns:
+        The created image attachment object as a dict
+
+    Example:
+    To attach a photo to device with ID 15:
+    netbox_upload_image("devices", 15, "<base64 data>", "mcls1.jpg", name="Front view")
+    """
+    if object_type not in NETBOX_CONTENT_TYPES:
+        valid_types = "\n".join(f"- {t}" for t in sorted(NETBOX_CONTENT_TYPES.keys()))
+        raise ValueError(f"Invalid object_type for image attachment. Must be one of:\n{valid_types}")
+
+    content_type = NETBOX_CONTENT_TYPES[object_type]
+    image_data = base64.b64decode(image_base64)
+
+    return netbox.upload_image(content_type, object_id, image_data, filename, name=name, description=description)
+
 if __name__ == "__main__":
     # Load NetBox configuration from environment variables
     netbox_url = os.getenv("NETBOX_URL")
@@ -488,4 +531,5 @@ if __name__ == "__main__":
     # Initialize NetBox client
     netbox = NetBoxRestClient(url=netbox_url, token=netbox_token)
     
-    mcp.run(transport="stdio")
+    #mcp.run(transport="stdio")
+    mcp.run(transport="streamable-http")
