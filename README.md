@@ -70,38 +70,35 @@ pip install -e .
 ```bash
 export NETBOX_URL="https://your-netbox-instance.com/"
 export NETBOX_TOKEN="your-api-token"
+export MCP_HTTP_BEARER_TOKEN="$(openssl rand -hex 32)"
 ```
+
+`MCP_HTTP_BEARER_TOKEN` is required. The server refuses to start without it, because anyone who can reach it can change NetBox data.
 
 4. Test the server:
 ```bash
-NETBOX_URL=https://netbox.example.com/ NETBOX_TOKEN=<your-token> uv run server.py
+NETBOX_URL=https://netbox.example.com/ NETBOX_TOKEN=<your-token> MCP_HTTP_BEARER_TOKEN=<shared-token> uv run server.py
 ```
 
 ## MCP Client Configuration
 
-### Claude Desktop (Mac/Windows)
-
-Add to your Claude Desktop configuration:
+The server speaks streamable HTTP on port 8765. Clients must send the shared token in the `Authorization` header:
 
 ```json
 {
   "mcpServers": {
     "netbox-rw": {
-      "command": "uv",
-      "args": [
-        "--directory",
-        "/path/to/netbox-mcp-rw",
-        "run",
-        "server.py"
-      ],
-      "env": {
-        "NETBOX_URL": "https://your-netbox-instance.com/",
-        "NETBOX_TOKEN": "your-api-token"
+      "type": "http",
+      "url": "http://<host>:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer <shared-token>"
       }
     }
   }
 }
 ```
+
+The header is sent in clear text over plain HTTP, so put the server behind HTTPS if the network is not trusted.
 
 ### Other MCP Clients
 
@@ -149,6 +146,7 @@ This server works with any MCP-compatible client. Adjust the command and argumen
 ## Security Features
 
 - API tokens stored in environment variables (never hardcoded)
+- Shared bearer token required on every HTTP request
 - SSL/TLS verification enabled by default
 - Proper error handling and validation
 - Audit trail preservation through NetBox's built-in changelog

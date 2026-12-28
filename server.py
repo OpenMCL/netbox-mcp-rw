@@ -1,7 +1,10 @@
 from mcp.server.fastmcp import FastMCP
+from auth import BearerAuthMiddleware
 from netbox_client import NetBoxRestClient
 import base64
 import os
+
+import uvicorn
 
 # Mapping of simple object names to NetBox content-type strings, for image attachments
 NETBOX_CONTENT_TYPES = {
@@ -524,12 +527,23 @@ if __name__ == "__main__":
     # Load NetBox configuration from environment variables
     netbox_url = os.getenv("NETBOX_URL")
     netbox_token = os.getenv("NETBOX_TOKEN")
+    bearer_token = os.getenv("MCP_HTTP_BEARER_TOKEN", "").strip()
     
     if not netbox_url or not netbox_token:
         raise ValueError("NETBOX_URL and NETBOX_TOKEN environment variables must be set")
+
+    # This server can delete NetBox data, so never expose it without a token.
+    if not bearer_token:
+        raise ValueError("MCP_HTTP_BEARER_TOKEN environment variable must be set")
     
     # Initialize NetBox client
     netbox = NetBoxRestClient(url=netbox_url, token=netbox_token)
     
     #mcp.run(transport="stdio")
-    mcp.run(transport="streamable-http")
+    app = BearerAuthMiddleware(mcp.streamable_http_app(), bearer_token)
+    uvicorn.run(
+        app,
+        host=mcp.settings.host,
+        port=mcp.settings.port,
+        log_level=mcp.settings.log_level.lower(),
+    )
